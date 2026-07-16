@@ -1,0 +1,796 @@
+{
+  "info": {
+    "name": "iGaming Wallet MVP — Identity / PSP / GSP / Tenant Isolation",
+    "description": "Runs against the local mock SUT in automation/ (npm start). Covers the key endpoints from TEST-PLAN.md §1.3 with status/schema/idempotency checks — not a duplicate of every TEST-CASES.md case, just the ones worth checking outside the Playwright suite. Run with the local mock started, via the Postman GUI or `npx newman run igaming-wallet.postman_collection.json -e igaming-wallet.postman_environment.json`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Identity",
+      "item": [
+        {
+          "name": "Register (tenant-a)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmailA}}\",\n  \"password\": \"{{userPasswordA}}\",\n  \"tenantId\": \"{{tenantA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('userEmailA', `qa.a.${Date.now()}@example.test`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('response has userId and token', () => {",
+                  "  pm.expect(body.userId).to.be.a('string');",
+                  "  pm.expect(body.token).to.be.a('string');",
+                  "});",
+                  "pm.environment.set('userIdA', body.userId);",
+                  "pm.environment.set('tokenA', body.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register (tenant-b) — for cross-tenant checks",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmailB}}\",\n  \"password\": \"{{userPasswordA}}\",\n  \"tenantId\": \"{{tenantB}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('userEmailB', `qa.b.${Date.now()}@example.test`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('userIdB', body.userId);",
+                  "pm.environment.set('tokenB', body.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register duplicate email — rejected (TC-03)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmailA}}\",\n  \"password\": \"{{userPasswordA}}\",\n  \"tenantId\": \"{{tenantA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict on duplicate email', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login (tenant-a)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantA}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmailA}}\",\n  \"password\": \"{{userPasswordA}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK with token', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().token).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with wrong password — rejected (TC-06)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantA}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmailA}}\",\n  \"password\": \"wrong-password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get balance (tenant-a) — expect 0.00",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantA}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/wallet/balance"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK, balance 0, currency EUR', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.balance).to.eql(0);",
+                  "  pm.expect(body.currency).to.eql('EUR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PSP Deposit Callback",
+      "item": [
+        {
+          "name": "Deposit SUCCESS credits balance (TC-07)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/psp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = { tenantId: pm.environment.get('tenantA'), userId: pm.environment.get('userIdA'), transactionId: 'txn-' + Date.now(), idempotencyKey: 'idem-' + Date.now() + '-' + Math.floor(Math.random()*1e6), amount: 100, currency: 'EUR', status: 'SUCCESS' };",
+                  "const raw = JSON.stringify(payload);",
+                  "const secret = pm.environment.get('tenantASecret');",
+                  "const signature = CryptoJS.HmacSHA256(raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.body.update(raw);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: signature });",
+                  "pm.environment.set('lastIdempotencyKey', payload.idempotencyKey);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK, applied=true', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.applied).to.eql(true);",
+                  "  pm.expect(body.duplicate).to.eql(false);",
+                  "  pm.expect(body.balance).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replay same idempotencyKey — not applied twice (TC-17)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/psp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = { tenantId: pm.environment.get('tenantA'), userId: pm.environment.get('userIdA'), transactionId: 'txn-replay-' + Date.now(), amount: 100, currency: 'EUR', status: 'SUCCESS', idempotencyKey: pm.environment.get('lastIdempotencyKey') };",
+                  "const raw = JSON.stringify(payload);",
+                  "const secret = pm.environment.get('tenantASecret');",
+                  "const signature = CryptoJS.HmacSHA256(raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.body.update(raw);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK, duplicate=true, applied=false', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.duplicate).to.eql(true);",
+                  "  pm.expect(body.applied).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing X-Signature — rejected (TC-15)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/psp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenantId\": \"{{tenantA}}\",\n  \"userId\": \"{{userIdA}}\",\n  \"transactionId\": \"txn-nosig\",\n  \"amount\": 50,\n  \"currency\": \"EUR\",\n  \"status\": \"SUCCESS\",\n  \"idempotencyKey\": \"idem-nosig\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Negative amount — rejected (TC-08)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/psp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = { tenantId: pm.environment.get('tenantA'), userId: pm.environment.get('userIdA'), transactionId: 'txn-' + Date.now(), idempotencyKey: 'idem-' + Date.now() + '-' + Math.floor(Math.random()*1e6), amount: -0.01, currency: 'EUR', status: 'SUCCESS' };",
+                  "const raw = JSON.stringify(payload);",
+                  "const secret = pm.environment.get('tenantASecret');",
+                  "const signature = CryptoJS.HmacSHA256(raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.body.update(raw);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 Unprocessable Entity', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Currency mismatch — rejected (TC-13, BUG-003)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/psp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = { tenantId: pm.environment.get('tenantA'), userId: pm.environment.get('userIdA'), transactionId: 'txn-' + Date.now(), idempotencyKey: 'idem-' + Date.now() + '-' + Math.floor(Math.random()*1e6), amount: 100, currency: 'USD', status: 'SUCCESS' };",
+                  "const raw = JSON.stringify(payload);",
+                  "const secret = pm.environment.get('tenantASecret');",
+                  "const signature = CryptoJS.HmacSHA256(raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.body.update(raw);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 currency_mismatch', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error).to.eql('currency_mismatch');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GSP Bet/Win Callback",
+      "item": [
+        {
+          "name": "Bet debits balance (TC-20 step 1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/gsp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('gspRoundId', 'round-' + Date.now());",
+                  "const payload = { tenantId: pm.environment.get('tenantA'), userId: pm.environment.get('userIdA'), roundId: pm.environment.get('gspRoundId'), type: 'bet', amount: 30, currency: 'EUR', transactionId: 'txn-bet-' + Date.now(), idempotencyKey: 'idem-bet-' + Date.now() };",
+                  "const raw = JSON.stringify(payload);",
+                  "const secret = pm.environment.get('tenantASecret');",
+                  "const signature = CryptoJS.HmacSHA256(raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.body.update(raw);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK, bet applied', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().applied).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Win on same round credits balance (TC-20 step 2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/gsp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = { tenantId: pm.environment.get('tenantA'), userId: pm.environment.get('userIdA'), roundId: pm.environment.get('gspRoundId'), type: 'win', amount: 50, currency: 'EUR', transactionId: 'txn-win-' + Date.now(), idempotencyKey: 'idem-win-' + Date.now() };",
+                  "const raw = JSON.stringify(payload);",
+                  "const secret = pm.environment.get('tenantASecret');",
+                  "const signature = CryptoJS.HmacSHA256(raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.body.update(raw);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK, win applied', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().applied).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bet exceeding balance — rejected, no negative balance (TC-21)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/gsp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('gspRoundId', 'round-' + Date.now());",
+                  "const payload = { tenantId: pm.environment.get('tenantA'), userId: pm.environment.get('userIdA'), roundId: pm.environment.get('gspRoundId'), type: 'bet', amount: 999999, currency: 'EUR', transactionId: 'txn-overbet-' + Date.now(), idempotencyKey: 'idem-overbet-' + Date.now() };",
+                  "const raw = JSON.stringify(payload);",
+                  "const secret = pm.environment.get('tenantASecret');",
+                  "const signature = CryptoJS.HmacSHA256(raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.body.update(raw);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 insufficient_funds', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().error).to.eql('insufficient_funds');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tenant Isolation",
+      "item": [
+        {
+          "name": "JWT tenant-a cannot read balance of tenant-b (TC-23)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenA}}"
+              },
+              {
+                "key": "X-Tenant-ID",
+                "value": "{{tenantB}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/wallet/balance"
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found — no cross-tenant read', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PSP callback cannot credit a user of another tenant (TC-25, BUG-002)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/psp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = { tenantId: pm.environment.get('tenantA'), userId: pm.environment.get('userIdB'), transactionId: 'txn-leak-' + Date.now(), amount: 100, currency: 'EUR', status: 'SUCCESS', idempotencyKey: 'idem-leak-' + Date.now() };",
+                  "const raw = JSON.stringify(payload);",
+                  "const secret = pm.environment.get('tenantASecret');",
+                  "const signature = CryptoJS.HmacSHA256(raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.body.update(raw);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found — cross-tenant user not found', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same idempotencyKey in two tenants both apply independently (TC-26)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v1/psp/callback",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const payload = { tenantId: pm.environment.get('tenantB'), userId: pm.environment.get('userIdB'), transactionId: 'txn-b-' + Date.now(), amount: 100, currency: 'EUR', status: 'SUCCESS', idempotencyKey: pm.environment.get('lastIdempotencyKey') };",
+                  "const raw = JSON.stringify(payload);",
+                  "const secret = pm.environment.get('tenantBSecret');",
+                  "const signature = CryptoJS.HmacSHA256(raw, secret).toString(CryptoJS.enc.Hex);",
+                  "pm.request.body.update(raw);",
+                  "pm.request.headers.upsert({ key: 'X-Signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK, applied=true (keys are tenant-scoped)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().applied).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
