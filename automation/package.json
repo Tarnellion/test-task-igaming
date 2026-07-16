@@ -1,0 +1,19 @@
+{
+  "name": "igaming-wallet-automation",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mock SUT (wallet/PSP/GSP callbacks) + Playwright API automation for the critical path",
+  "scripts": {
+    "start": "node src/start.js",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.47.0",
+    "@types/node": "^20.14.0",
+    "typescript": "^5.5.4"
+  }
+}
